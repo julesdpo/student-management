@@ -1,0 +1,17 @@
+# kubernetes/backend-node/service.yaml
+# ClusterIP — backend is reached from frontend inside the cluster,
+# and exposed to the host via kubectl port-forward for local testing
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-node
+  namespace: student-management
+spec:
+  type: ClusterIP
+  selector:
+    app: backend-node
+  ports:
+    - name: http
+      port: 4000
+      targetPort: 4000

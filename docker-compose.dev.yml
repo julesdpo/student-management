@@ -1,0 +1,22 @@
+# docker-compose.dev.yml — DEV override
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+# Ports: frontend → 3020, backend → 4020
+
+services:
+  mysql:
+    environment:
+      MYSQL_DATABASE: StudentManagement_Dev
+
+  backend-node:
+    ports:
+      - "4020:4000"
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: mysql://root:root@mysql:3306/StudentManagement_Dev
+
+  frontend:
+    ports:
+      - "3020:3000"
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:4020

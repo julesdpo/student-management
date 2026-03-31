@@ -1,0 +1,399 @@
+# kubernetes/namespace.yaml
+# Isolates all student-management workloads in their own namespace
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: student-management
+---
+# kubernetes/configmap.yaml
+# Embeds the full init.sql so MySQL can create and seed all 3 databases
+# on first start without requiring a mounted host file
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-init-config
+  namespace: student-management
+data:
+  init.sql: |
+    -- database/init.sql
+    -- Creates and seeds all 3 databases (Dev / UAT / PRD) on first container start.
+    -- This file is mounted at /docker-entrypoint-initdb.d/ and runs automatically.
+
+    -- DATABASE CREATION
+
+    CREATE DATABASE IF NOT EXISTS StudentManagement_Dev
+      CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+    CREATE DATABASE IF NOT EXISTS StudentManagement_UAT
+      CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+    CREATE DATABASE IF NOT EXISTS StudentManagement_PRD
+      CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+    -- DEV
+
+    USE StudentManagement_Dev;
+
+    CREATE TABLE IF NOT EXISTS students (
+      id             INT           AUTO_INCREMENT PRIMARY KEY,
+      firstName      VARCHAR(100)  NOT NULL,
+      lastName       VARCHAR(100)  NOT NULL,
+      email          VARCHAR(255)  NOT NULL UNIQUE,
+      phone          VARCHAR(20)   NOT NULL,
+      enrollmentDate DATE          NOT NULL,
+      createdAt      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+      updatedAt      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_email          (email),
+      INDEX idx_enrollmentDate (enrollmentDate)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    INSERT INTO students (firstName, lastName, email, phone, enrollmentDate) VALUES
+      ('Lucas',   'Moreau',   'lucas.moreau@efrei.net',    '0612345678', '2023-09-01'),
+      ('Camille', 'Dupont',   'camille.dupont@efrei.net',  '0623456789', '2023-09-01'),
+      ('Antoine', 'Lefebvre', 'antoine.lefebvre@efrei.net','0634567890', '2022-09-01'),
+      ('Chloe',   'Bernard',  'chloe.bernard@efrei.net',   '0645678901', '2024-09-01'),
+      ('Thomas',  'Girard',   'thomas.girard@efrei.net',   '0656789012', '2022-09-01');
+
+    -- UAT
+
+    USE StudentManagement_UAT;
+
+    CREATE TABLE IF NOT EXISTS students (
+      id             INT           AUTO_INCREMENT PRIMARY KEY,
+      firstName      VARCHAR(100)  NOT NULL,
+      lastName       VARCHAR(100)  NOT NULL,
+      email          VARCHAR(255)  NOT NULL UNIQUE,
+      phone          VARCHAR(20)   NOT NULL,
+      enrollmentDate DATE          NOT NULL,
+      createdAt      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+      updatedAt      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_email          (email),
+      INDEX idx_enrollmentDate (enrollmentDate)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    INSERT INTO students (firstName, lastName, email, phone, enrollmentDate) VALUES
+      ('Lucas',   'Moreau',   'lucas.moreau@efrei.net',    '0612345678', '2023-09-01'),
+      ('Camille', 'Dupont',   'camille.dupont@efrei.net',  '0623456789', '2023-09-01'),
+      ('Antoine', 'Lefebvre', 'antoine.lefebvre@efrei.net','0634567890', '2022-09-01'),
+      ('Chloe',   'Bernard',  'chloe.bernard@efrei.net',   '0645678901', '2024-09-01'),
+      ('Thomas',  'Girard',   'thomas.girard@efrei.net',   '0656789012', '2022-09-01');
+
+    -- PRD
+
+    USE StudentManagement_PRD;
+
+    CREATE TABLE IF NOT EXISTS students (
+      id             INT           AUTO_INCREMENT PRIMARY KEY,
+      firstName      VARCHAR(100)  NOT NULL,
+      lastName       VARCHAR(100)  NOT NULL,
+      email          VARCHAR(255)  NOT NULL UNIQUE,
+      phone          VARCHAR(20)   NOT NULL,
+      enrollmentDate DATE          NOT NULL,
+      createdAt      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+      updatedAt      TIMESTAMP     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_email          (email),
+      INDEX idx_enrollmentDate (enrollmentDate)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    INSERT INTO students (firstName, lastName, email, phone, enrollmentDate) VALUES
+      ('Lucas',   'Moreau',   'lucas.moreau@efrei.net',    '0612345678', '2023-09-01'),
+      ('Camille', 'Dupont',   'camille.dupont@efrei.net',  '0623456789', '2023-09-01'),
+      ('Antoine', 'Lefebvre', 'antoine.lefebvre@efrei.net','0634567890', '2022-09-01'),
+      ('Chloe',   'Bernard',  'chloe.bernard@efrei.net',   '0645678901', '2024-09-01'),
+      ('Thomas',  'Girard',   'thomas.girard@efrei.net',   '0656789012', '2022-09-01');
+---
+# kubernetes/mysql/secret.yaml
+# MySQL credentials — base64-encoded, never stored in plain text in the image
+
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysql-secret
+  namespace: student-management
+type: Opaque
+data:
+  # echo -n "root" | base64
+  MYSQL_ROOT_PASSWORD: cm9vdA==
+  # echo -n "StudentManagement_PRD" | base64
+  MYSQL_DATABASE: U3R1ZGVudE1hbmFnZW1lbnRfUFJE
+---
+# kubernetes/mysql/pvc.yaml
+# Persistent volume claim for MySQL data — survives pod restarts
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-pvc
+  namespace: student-management
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+# kubernetes/mysql/service.yaml
+# ClusterIP service — MySQL is only reachable from within the cluster
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: student-management
+spec:
+  type: ClusterIP
+  selector:
+    app: mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
+---
+# kubernetes/mysql/statefulset.yaml
+# StatefulSet ensures stable network identity and ordered start/stop for MySQL
+
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  namespace: student-management
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          # Load MYSQL_ROOT_PASSWORD and MYSQL_DATABASE from the secret
+          envFrom:
+            - secretRef:
+                name: mysql-secret
+          volumeMounts:
+            # Persist MySQL data directory
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+            # Mount init.sql so MySQL runs it on first start
+            - name: mysql-init
+              mountPath: /docker-entrypoint-initdb.d/init.sql
+              subPath: init.sql
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+          livenessProbe:
+            exec:
+              command:
+                - mysqladmin
+                - ping
+                - -h
+                - localhost
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command:
+                - mysqladmin
+                - ping
+                - -h
+                - localhost
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+      volumes:
+        # PVC for data persistence
+        - name: mysql-data
+          persistentVolumeClaim:
+            claimName: mysql-pvc
+        # ConfigMap containing init.sql
+        - name: mysql-init
+          configMap:
+            name: mysql-init-config
+---
+# kubernetes/backend-node/service.yaml
+# ClusterIP — backend is reached from frontend inside the cluster,
+# and exposed to the host via kubectl port-forward for local testing
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-node
+  namespace: student-management
+spec:
+  type: ClusterIP
+  selector:
+    app: backend-node
+  ports:
+    - name: http
+      port: 4000
+      targetPort: 4000
+---
+# kubernetes/backend-node/deployment.yaml
+# Runs 2 replicas of the Express API; imagePullPolicy Never uses the
+# locally-built image loaded into Minikube's Docker daemon
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-node
+  namespace: student-management
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend-node
+  template:
+    metadata:
+      labels:
+        app: backend-node
+    spec:
+      containers:
+        - name: backend-node
+          image: student-management/backend-node:latest
+          # Never pull from registry — use the image already in Minikube's daemon
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 4000
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: DATABASE_URL
+              value: mysql://root:root@mysql:3306/StudentManagement_PRD
+            - name: PORT
+              value: "4000"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+---
+# kubernetes/backend-node/hpa.yaml
+# Horizontal Pod Autoscaler — scales backend between 2 and 5 replicas
+# based on CPU utilisation; requires metrics-server addon in Minikube
+
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend-node-hpa
+  namespace: student-management
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend-node
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+# kubernetes/frontend/service.yaml
+# LoadBalancer — on Minikube, use `minikube tunnel` or `kubectl port-forward`
+# to reach this service from the host
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: student-management
+spec:
+  type: LoadBalancer
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+---
+# kubernetes/frontend/deployment.yaml
+# Runs 2 replicas of the Next.js app; NEXT_PUBLIC_API_URL points to
+# the port-forward address used during local Minikube testing
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: student-management
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: student-management/frontend:latest
+          # Never pull from registry — use the image already in Minikube's daemon
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 3000
+          env:
+            - name: NEXT_PUBLIC_API_URL
+              value: http://localhost:4000
+            - name: NODE_ENV
+              value: production
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3

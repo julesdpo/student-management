@@ -1,0 +1,17 @@
+# kubernetes/frontend/service.yaml
+# LoadBalancer — on Minikube, use `minikube tunnel` or `kubectl port-forward`
+# to reach this service from the host
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: student-management
+spec:
+  type: LoadBalancer
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000

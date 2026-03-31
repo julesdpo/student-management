@@ -1,0 +1,22 @@
+# docker-compose.uat.yml — UAT override
+# Usage: docker compose -f docker-compose.yml -f docker-compose.uat.yml up -d --build
+# Ports: frontend → 3010, backend → 4010
+
+services:
+  mysql:
+    environment:
+      MYSQL_DATABASE: StudentManagement_UAT
+
+  backend-node:
+    ports:
+      - "4010:4000"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: mysql://root:root@mysql:3306/StudentManagement_UAT
+
+  frontend:
+    ports:
+      - "3010:3000"
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:4010

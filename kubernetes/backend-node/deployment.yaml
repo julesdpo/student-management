@@ -1,0 +1,56 @@
+# kubernetes/backend-node/deployment.yaml
+# Runs 2 replicas of the Express API; imagePullPolicy Never uses the
+# locally-built image loaded into Minikube's Docker daemon
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-node
+  namespace: student-management
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend-node
+  template:
+    metadata:
+      labels:
+        app: backend-node
+    spec:
+      containers:
+        - name: backend-node
+          image: student-management/backend-node:latest
+          # Never pull from registry — use the image already in Minikube's daemon
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 4000
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: DATABASE_URL
+              value: mysql://root:root@mysql:3306/StudentManagement_PRD
+            - name: PORT
+              value: "4000"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3

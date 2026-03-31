@@ -1,0 +1,7 @@
+# kubernetes/namespace.yaml
+# Isolates all student-management workloads in their own namespace
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: student-management

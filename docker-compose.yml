@@ -1,0 +1,64 @@
+# docker-compose.yml — BASE
+# Shared service definitions. Never used alone — always combined with an
+# environment override file:
+#   docker compose -f docker-compose.yml -f docker-compose.<env>.yml up -d
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: student-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      # Default database — overridden per environment
+      MYSQL_DATABASE: StudentManagement_Dev
+    ports:
+      - "3306:3306"
+    volumes:
+      # Persist data across container restarts
+      - mysql_data:/var/lib/mysql
+      # Init script creates all 3 databases (Dev / UAT / PRD) on first start
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - student-network
+
+  backend-node:
+    build:
+      context: ./backend-node
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      # Overridden per environment
+      NODE_ENV: production
+      DATABASE_URL: mysql://root:root@mysql:3306/StudentManagement_Dev
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - student-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # NEXT_PUBLIC_API_URL must be set at build time — overridden per env
+        NEXT_PUBLIC_API_URL: http://localhost:4000
+    restart: unless-stopped
+    depends_on:
+      - backend-node
+    networks:
+      - student-network
+
+networks:
+  student-network:
+    driver: bridge
+
+volumes:
+  mysql_data:
